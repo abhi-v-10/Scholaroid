@@ -7,61 +7,209 @@
 {% endblock %}
 
 {% block content %}
-<div class="profile-wrapper">
-  <div class="profile-card">
-    <h2>My Profile</h2>
-    <form method="post" enctype="multipart/form-data" novalidate>
-      {% csrf_token %}
-      <div class="avatar-wrapper" id="avatarWrapper" aria-label="Change profile photo" title="Click to change photo">
-        {% if form.instance.profile_photo %}
-          <img src="{{ form.instance.profile_photo.url }}" id="avatarPreview" alt="Profile Photo">
-        {% else %}
-          <div id="avatarPreview" class="avatar-initials">{{ form.instance.get_full_name|default:form.instance.username|slice:":1"|upper }}</div>
-        {% endif %}
-  <div class="avatar-overlay"><i class="bi bi-camera"></i><span>Change Photo</span></div>
-      </div>
-      <input type="file" name="profile_photo" id="id_profile_photo" accept="image/*" hidden>
-      {% if form.profile_photo.errors %}<div class="text-danger small text-center mb-2">{{ form.profile_photo.errors|striptags }}</div>{% endif %}
-      <div class="text-center small text-muted mb-3">JPG / PNG • Max 5MB</div>
+<div class="profile-page">
+  <div class="profile-shell">
 
-      <div class="form-section d-flex flex-column gap-3">
-        <div>
-          <label class="form-label">Username</label>
-          {{ form.username }}
-          {% if form.username.errors %}<div class="text-danger small mt-1">{{ form.username.errors|striptags }}</div>{% endif %}
+    <!-- Sidebar -->
+    <aside class="profile-sidebar">
+      <div class="profile-identity">
+        <div class="avatar-wrapper" id="avatarWrapper" aria-label="Change profile photo" title="Click to change photo">
+          {% if form.instance.profile_photo %}
+            <img src="{{ form.instance.profile_photo.url }}" id="avatarPreview" alt="Profile Photo">
+          {% else %}
+            <div id="avatarPreview" class="avatar-initials">{{ form.instance.get_full_name|default:form.instance.username|slice:":1"|upper }}</div>
+          {% endif %}
+          <div class="avatar-overlay"><i class="bi bi-camera"></i></div>
         </div>
-        <div>
-          <label class="form-label">Email</label>
-          {{ form.email }}
-          {% if form.email.errors %}<div class="text-danger small mt-1">{{ form.email.errors|striptags }}</div>{% endif %}
-        </div>
-        <div>
-          <label class="form-label">First name</label>
-          {{ form.first_name }}
-          {% if form.first_name.errors %}<div class="text-danger small mt-1">{{ form.first_name.errors|striptags }}</div>{% endif %}
-        </div>
-        <div>
-          <label class="form-label">Last name</label>
-          {{ form.last_name }}
-          {% if form.last_name.errors %}<div class="text-danger small mt-1">{{ form.last_name.errors|striptags }}</div>{% endif %}
-        </div>
-        {% if form.phone_number %}
-        <div>
-          <label class="form-label">Mobile Number</label>
-          {{ form.phone_number }}
-          {% if form.phone_number.errors %}<div class="text-danger small mt-1">{{ form.phone_number.errors|striptags }}</div>{% endif %}
-        </div>
-        {% endif %}
+        <h2 class="profile-name">{{ form.instance.get_full_name|default:form.instance.username }}</h2>
+        <span class="role-badge role-{{ form.instance.role }}">{{ form.instance.get_role_display }}</span>
       </div>
 
-      <div class="actions">
-        <button class="role-btn" type="submit"><span><i class="bi bi-check2-all"></i> Save</span></button>
-        <a href="{% url 'home' %}" class="role-btn"><span><i class="bi bi-x-lg"></i> Cancel</span></a>
+      <nav class="profile-tabs" role="tablist">
+        <button type="button" class="profile-tab active" data-tab="account" role="tab" aria-selected="true">
+          <i class="bi bi-person-gear"></i> Account Information
+        </button>
+        <button type="button" class="profile-tab" data-tab="overview" role="tab" aria-selected="false">
+          <i class="bi bi-grid-1x2"></i> Overview
+        </button>
+        <a href="{% url 'change_password' %}" class="profile-tab profile-tab-link">
+          <i class="bi bi-shield-lock"></i> Change Password
+        </a>
+      </nav>
+    </aside>
+
+    <!-- Main content -->
+    <section class="profile-content">
+
+      <!-- Account Information tab -->
+      <div class="tab-pane active" id="tab-account" role="tabpanel">
+        <div class="content-card">
+          <h3 class="content-title">Account Information</h3>
+          <p class="content-subtitle">Update your personal details and profile photo.</p>
+
+          <form method="post" enctype="multipart/form-data" novalidate>
+            {% csrf_token %}
+            <input type="file" name="profile_photo" id="id_profile_photo" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
+            {% if form.profile_photo.errors %}<div class="text-danger small mb-2">{{ form.profile_photo.errors|striptags }}</div>{% endif %}
+            <div class="text-muted small mb-3">JPG / PNG only • Max 5MB &mdash; click your photo to change it</div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label class="form-label">Username</label>
+                {{ form.username }}
+                {% if form.username.errors %}<div class="text-danger small mt-1">{{ form.username.errors|striptags }}</div>{% endif %}
+              </div>
+              <div class="field">
+                <label class="form-label">Email</label>
+                {{ form.email }}
+                {% if form.email.errors %}<div class="text-danger small mt-1">{{ form.email.errors|striptags }}</div>{% endif %}
+              </div>
+              <div class="field">
+                <label class="form-label">First name</label>
+                {{ form.first_name }}
+                {% if form.first_name.errors %}<div class="text-danger small mt-1">{{ form.first_name.errors|striptags }}</div>{% endif %}
+              </div>
+              <div class="field">
+                <label class="form-label">Last name</label>
+                {{ form.last_name }}
+                {% if form.last_name.errors %}<div class="text-danger small mt-1">{{ form.last_name.errors|striptags }}</div>{% endif %}
+              </div>
+              {% if form.phone_number %}
+              <div class="field">
+                <label class="form-label">Mobile Number</label>
+                {{ form.phone_number }}
+                {% if form.phone_number.errors %}<div class="text-danger small mt-1">{{ form.phone_number.errors|striptags }}</div>{% endif %}
+              </div>
+              {% endif %}
+            </div>
+
+            <div class="actions">
+              <button class="role-btn" type="submit"><span><i class="bi bi-check2-all"></i> Save</span></button>
+              <a href="{% url 'home' %}" class="role-btn"><span><i class="bi bi-x-lg"></i> Cancel</span></a>
+            </div>
+          </form>
+        </div>
       </div>
-      <div class="text-center mt-3">
-        <a href="{% url 'change_password' %}" class="btn btn-link">Change Password</a>
+
+      <!-- Overview tab -->
+      <div class="tab-pane" id="tab-overview" role="tabpanel">
+
+        <div class="content-card">
+          <h3 class="content-title">Basic Information</h3>
+          <div class="overview-grid">
+            <div class="overview-item"><span class="overview-label">Full Name</span><span class="overview-value">{{ form.instance.get_full_name|default:"—" }}</span></div>
+            <div class="overview-item"><span class="overview-label">Username</span><span class="overview-value">{{ form.instance.username }}</span></div>
+            <div class="overview-item"><span class="overview-label">Email</span><span class="overview-value">{{ form.instance.email|default:"—" }}</span></div>
+            <div class="overview-item"><span class="overview-label">Role</span><span class="overview-value"><span class="role-badge role-{{ form.instance.role }}">{{ form.instance.get_role_display }}</span></span></div>
+            {% if parent %}
+            <div class="overview-item"><span class="overview-label">Mobile Number</span><span class="overview-value">{{ parent.phone_number|default:"—" }}</span></div>
+            {% endif %}
+            <div class="overview-item"><span class="overview-label">Account Status</span><span class="overview-value"><span class="badge bg-{{ form.instance.is_active|yesno:'success,secondary' }}">{{ form.instance.is_active|yesno:"Active,Inactive" }}</span></span></div>
+            <div class="overview-item"><span class="overview-label">Date Joined</span><span class="overview-value">{{ form.instance.date_joined|date:"d M Y" }}</span></div>
+            <div class="overview-item"><span class="overview-label">Last Login</span><span class="overview-value">{{ form.instance.last_login|date:"d M Y, H:i"|default:"—" }}</span></div>
+          </div>
+        </div>
+
+        {% if student %}
+        <div class="content-card">
+          <h3 class="content-title">Academic Information</h3>
+          <div class="overview-grid">
+            <div class="overview-item"><span class="overview-label">Class</span><span class="overview-value">{% if student.class_room %}{{ student.class_room.name }} - {{ student.class_room.section }}{% else %}—{% endif %}</span></div>
+            <div class="overview-item"><span class="overview-label">Admission Date</span><span class="overview-value">{{ student.admission_date|date:"d M Y" }}</span></div>
+            <div class="overview-item"><span class="overview-label">Parent / Guardian</span><span class="overview-value">{% if student.parent %}{{ student.parent.user.get_full_name|default:student.parent.user.username }}{% else %}—{% endif %}</span></div>
+            <div class="overview-item"><span class="overview-label">Parent Email</span><span class="overview-value">{{ student.parent_email|default:"—" }}</span></div>
+          </div>
+          <div class="stat-row">
+            <div class="stat-pill stat-present"><i class="bi bi-check-circle"></i> <strong>{{ attendance_present }}</strong> Present</div>
+            <div class="stat-pill stat-absent"><i class="bi bi-x-circle"></i> <strong>{{ attendance_absent }}</strong> Absent</div>
+            <div class="stat-pill stat-late"><i class="bi bi-clock-history"></i> <strong>{{ attendance_late }}</strong> Late</div>
+          </div>
+        </div>
+        {% endif %}
+
+        {% if teacher %}
+        <div class="content-card">
+          <h3 class="content-title">Teaching Information</h3>
+          <div class="overview-grid">
+            <div class="overview-item"><span class="overview-label">Hire Date</span><span class="overview-value">{{ teacher.hire_date|date:"d M Y" }}</span></div>
+            <div class="overview-item overview-item-wide">
+              <span class="overview-label">Subjects</span>
+              <span class="overview-value">
+                {% for s in teacher.subject.all %}<span class="badge bg-info me-1">{{ s.subject }}</span>{% empty %}—{% endfor %}
+              </span>
+            </div>
+            <div class="overview-item overview-item-wide">
+              <span class="overview-label">Assigned Classes</span>
+              <span class="overview-value">
+                {% for c in teacher.assigned_class.all %}<span class="badge bg-secondary me-1">{{ c.name }}-{{ c.section }}</span>{% empty %}—{% endfor %}
+              </span>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+
+        {% if children %}
+        <div class="content-card">
+          <h3 class="content-title">My Children</h3>
+          <div class="table-responsive">
+            <table class="table table-modern align-middle mb-0">
+              <thead><tr><th>Name</th><th>Class</th><th>Admission Date</th></tr></thead>
+              <tbody>
+                {% for child in children %}
+                <tr>
+                  <td>{{ child.user.get_full_name|default:child.user.username }}</td>
+                  <td>{% if child.class_room %}{{ child.class_room.name }}-{{ child.class_room.section }}{% else %}—{% endif %}</td>
+                  <td>{{ child.admission_date|date:"d M Y" }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {% endif %}
+
+        {% if managed_counts %}
+        <div class="content-card">
+          <h3 class="content-title">System Overview</h3>
+          <div class="stat-row">
+            <div class="stat-pill"><i class="bi bi-mortarboard"></i> <strong>{{ managed_counts.students }}</strong> Students</div>
+            <div class="stat-pill"><i class="bi bi-person-badge"></i> <strong>{{ managed_counts.teachers }}</strong> Teachers</div>
+            <div class="stat-pill"><i class="bi bi-people"></i> <strong>{{ managed_counts.parents }}</strong> Parents</div>
+            <div class="stat-pill"><i class="bi bi-grid"></i> <strong>{{ managed_counts.classes }}</strong> Classes</div>
+            <div class="stat-pill"><i class="bi bi-bell"></i> <strong>{{ managed_counts.notices }}</strong> Notices Posted</div>
+          </div>
+        </div>
+        {% endif %}
+
       </div>
-    </form>
+
+    </section>
+  </div>
+</div>
+
+<!-- Crop / resize modal -->
+<div class="crop-overlay" id="cropOverlay">
+  <div class="crop-modal">
+    <div class="crop-modal-header">
+      <h5>Edit Image</h5>
+      <button type="button" class="crop-close" id="cropCloseBtn" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <div class="crop-stage">
+      <canvas id="cropCanvas" width="320" height="320"></canvas>
+      <div class="crop-circle-mask"></div>
+    </div>
+    <div class="crop-controls">
+      <i class="bi bi-image"></i>
+      <input type="range" id="cropZoom" min="100" max="300" value="100">
+      <i class="bi bi-image-fill"></i>
+    </div>
+    <div class="crop-modal-footer">
+      <button type="button" class="crop-reset" id="cropResetBtn">Reset</button>
+      <div class="d-flex gap-2">
+        <button type="button" class="role-btn crop-btn-cancel" id="cropCancelBtn"><span>Cancel</span></button>
+        <button type="button" class="role-btn" id="cropApplyBtn"><span>Apply</span></button>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}
@@ -73,30 +221,162 @@
     const wrapper = document.getElementById('avatarWrapper');
     let preview = document.getElementById('avatarPreview');
 
+    const OUTPUT_SIZE = 512;   // final saved avatar is always a fixed 512x512 square
+    const DISPLAY_SIZE = 320;  // on-screen editing canvas size
+    const allowedTypes = ['image/png', 'image/jpeg'];
+    const allowedExtensions = /\.(png|jpe?g)$/i;
+
+    const overlay = document.getElementById('cropOverlay');
+    const canvas = document.getElementById('cropCanvas');
+    const ctx = canvas.getContext('2d');
+    const zoomSlider = document.getElementById('cropZoom');
+    const closeBtn = document.getElementById('cropCloseBtn');
+    const cancelBtn = document.getElementById('cropCancelBtn');
+    const resetBtn = document.getElementById('cropResetBtn');
+    const applyBtn = document.getElementById('cropApplyBtn');
+
+    const crop = { img: null, naturalW: 0, naturalH: 0, baseScale: 1, zoom: 1, offsetX: 0, offsetY: 0, drawX: 0, drawY: 0, drawW: 0, drawH: 0 };
+    let dragging = false, dragStartX = 0, dragStartY = 0, dragStartOffsetX = 0, dragStartOffsetY = 0;
+
+    function setPreview(url){
+      if(preview.tagName === 'IMG'){
+        preview.src = url;
+      } else {
+        const img = document.createElement('img');
+        img.id = 'avatarPreview';
+        img.src = url;
+        img.alt = 'Profile Photo';
+        wrapper.replaceChild(img, preview);
+        preview = img;
+      }
+    }
+
+    function clampOffsets(){
+      const maxOffsetX = Math.max(0, (crop.drawW - DISPLAY_SIZE) / 2);
+      const maxOffsetY = Math.max(0, (crop.drawH - DISPLAY_SIZE) / 2);
+      crop.offsetX = Math.min(maxOffsetX, Math.max(-maxOffsetX, crop.offsetX));
+      crop.offsetY = Math.min(maxOffsetY, Math.max(-maxOffsetY, crop.offsetY));
+    }
+
+    function redraw(){
+      const scale = crop.baseScale * crop.zoom;
+      crop.drawW = crop.naturalW * scale;
+      crop.drawH = crop.naturalH * scale;
+      clampOffsets();
+      crop.drawX = (DISPLAY_SIZE - crop.drawW) / 2 + crop.offsetX;
+      crop.drawY = (DISPLAY_SIZE - crop.drawH) / 2 + crop.offsetY;
+      ctx.clearRect(0, 0, DISPLAY_SIZE, DISPLAY_SIZE);
+      ctx.drawImage(crop.img, crop.drawX, crop.drawY, crop.drawW, crop.drawH);
+    }
+
+    function openCropModal(file){
+      const img = new Image();
+      img.onload = () => {
+        crop.img = img;
+        crop.naturalW = img.naturalWidth;
+        crop.naturalH = img.naturalHeight;
+        crop.baseScale = Math.max(DISPLAY_SIZE / crop.naturalW, DISPLAY_SIZE / crop.naturalH);
+        crop.zoom = 1;
+        crop.offsetX = 0;
+        crop.offsetY = 0;
+        zoomSlider.value = 100;
+        redraw();
+        overlay.classList.add('open');
+      };
+      img.src = URL.createObjectURL(file);
+    }
+
+    function closeCropModal(){
+      overlay.classList.remove('open');
+      fileInput.value = '';
+    }
+
     if(wrapper && fileInput){
       wrapper.addEventListener('click', () => fileInput.click());
       wrapper.addEventListener('keydown', (e)=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); fileInput.click(); }});
       fileInput.addEventListener('change', e => {
         const file = e.target.files[0];
         if(!file) return;
+        if(!allowedTypes.includes(file.type) || !allowedExtensions.test(file.name)){
+          alert('Only JPG or PNG images are allowed (no GIF or video files).');
+          fileInput.value='';
+          return;
+        }
         if(file.size > 5*1024*1024){
           alert('Image must be 5MB or smaller.');
           fileInput.value='';
           return;
         }
-        const url = URL.createObjectURL(file);
-        if(preview.tagName === 'IMG'){
-          preview.src = url;
-        } else {
-          const img = document.createElement('img');
-          img.id='avatarPreview';
-          img.src=url;
-          img.alt='Profile Photo';
-          wrapper.replaceChild(img, preview);
-          preview = img;
-        }
+        openCropModal(file);
       });
     }
+
+    zoomSlider.addEventListener('input', () => {
+      crop.zoom = Number(zoomSlider.value) / 100;
+      redraw();
+    });
+
+    resetBtn.addEventListener('click', () => {
+      crop.zoom = 1;
+      crop.offsetX = 0;
+      crop.offsetY = 0;
+      zoomSlider.value = 100;
+      redraw();
+    });
+
+    closeBtn.addEventListener('click', closeCropModal);
+    cancelBtn.addEventListener('click', closeCropModal);
+
+    canvas.addEventListener('pointerdown', e => {
+      dragging = true;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      dragStartOffsetX = crop.offsetX;
+      dragStartOffsetY = crop.offsetY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', e => {
+      if(!dragging) return;
+      crop.offsetX = dragStartOffsetX + (e.clientX - dragStartX);
+      crop.offsetY = dragStartOffsetY + (e.clientY - dragStartY);
+      redraw();
+    });
+    canvas.addEventListener('pointerup', () => { dragging = false; });
+    canvas.addEventListener('pointerleave', () => { dragging = false; });
+
+    applyBtn.addEventListener('click', () => {
+      const ratio = OUTPUT_SIZE / DISPLAY_SIZE;
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = OUTPUT_SIZE;
+      outCanvas.height = OUTPUT_SIZE;
+      const octx = outCanvas.getContext('2d');
+      octx.drawImage(crop.img, crop.drawX * ratio, crop.drawY * ratio, crop.drawW * ratio, crop.drawH * ratio);
+      outCanvas.toBlob(blob => {
+        const file = new File([blob], 'avatar.jpg', { type: 'image/jpeg' });
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        fileInput.files = dt.files;
+        setPreview(URL.createObjectURL(blob));
+        overlay.classList.remove('open');
+      }, 'image/jpeg', 0.92);
+    });
+
+    const tabs = document.querySelectorAll('.profile-tab[data-tab]');
+    const panes = document.querySelectorAll('.tab-pane');
+    function activate(tabName){
+      tabs.forEach(t => {
+        const isActive = t.dataset.tab === tabName;
+        t.classList.toggle('active', isActive);
+        t.setAttribute('aria-selected', isActive);
+      });
+      panes.forEach(p => p.classList.toggle('active', p.id === 'tab-' + tabName));
+    }
+    tabs.forEach(t => t.addEventListener('click', () => {
+      activate(t.dataset.tab);
+      window.location.hash = t.dataset.tab;
+    }));
+    const initial = window.location.hash.replace('#','');
+    if(initial === 'overview' || initial === 'account'){ activate(initial); }
   })();
 </script>
 {% endblock %}

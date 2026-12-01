@@ -5,7 +5,11 @@ from django.contrib.auth import get_user_model
 from parentsApp.models import Parent
 from django.contrib.auth import password_validation
 
-class AdminRegistrationForm(UserCreationForm):
+class EmailRequiredUserCreationForm(UserCreationForm):
+    """Every account signs up with a real email address."""
+    email = forms.EmailField(required=True)
+
+class AdminRegistrationForm(EmailRequiredUserCreationForm):
     class Meta:
         model = User
         fields = ['username', 'email', 'password1', 'password2']
@@ -25,7 +29,7 @@ class AdminRegistrationForm(UserCreationForm):
             user.save()
         return user
     
-class TeacherRegistrationForm(UserCreationForm):
+class TeacherRegistrationForm(EmailRequiredUserCreationForm):
     class Meta:
         model = User
         fields = ['username', 'email', 'password1', 'password2']
@@ -44,44 +48,22 @@ class TeacherRegistrationForm(UserCreationForm):
             user.save()
         return user
     
-class StudentRegistrationForm(UserCreationForm):
+class StudentRegistrationForm(EmailRequiredUserCreationForm):
     parent_email = forms.EmailField(required=False, label="Parent Email",
                                     widget=forms.EmailInput(attrs={'class': 'form-control', 'placeholder': "Parent's email (optional)"}))
     class Meta:
         model = User
         fields = ['username', 'email', 'parent_email', 'password1', 'password2']
-    def save(self, commit=True):
-        user = super().save(commit=False)
-        user.role = 'student'
-        if commit:
-            user.save()
-            # attach parent_email to auto-created Student profile if provided
-            from studentsApp.models import Student  # local import to avoid circular
-            try:
-                student = Student.objects.get(user=user)
-                pe = self.cleaned_data.get('parent_email')
-                if pe:
-                    student.parent_email = pe.lower()
-                    student.save()
-            except Exception:
-                pass
-        return user
 
 class NoticeForm(forms.ModelForm):
     class Meta:
         model = Notice
         fields = ['title', 'message']
 
-class ParentRegistrationForm(UserCreationForm):
+class ParentRegistrationForm(EmailRequiredUserCreationForm):
     class Meta:
         model = User
         fields = ['username', 'email', 'password1', 'password2']
-    def save(self, commit=True):
-        user = super().save(commit=False)
-        user.role = 'parent'
-        if commit:
-            user.save()
-        return user
 
 User = get_user_model()
 
@@ -108,6 +90,10 @@ class ProfileForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         user = self.instance
 
+        # Parent/student emails are OTP-verified at signup, so they are read-only here
+        if user and getattr(user, 'role', None) in ('parent', 'student'):
+            self.fields['email'].disabled = True
+
         # Only show & prefill phone number for parents
         if user and getattr(user, 'role', None) == 'parent':
             try:
@@ -119,10 +105,17 @@ class ProfileForm(forms.ModelForm):
             # not a parent → remove the field from the form entirely
             self.fields.pop('phone_number', None)
 
+    ALLOWED_PHOTO_TYPES = {'image/jpeg', 'image/png'}
+    ALLOWED_PHOTO_EXTENSIONS = ('.jpg', '.jpeg', '.png')
+
     def clean_profile_photo(self):
         photo = self.cleaned_data.get('profile_photo')
-        if photo and photo.size > 5 * 1024 * 1024:  # 5MB
-            raise forms.ValidationError("Image must be 5MB or smaller.")
+        if photo:
+            if photo.size > 5 * 1024 * 1024:  # 5MB
+                raise forms.ValidationError("Image must be 5MB or smaller.")
+            content_type = getattr(photo, 'content_type', '') or ''
+            if content_type not in self.ALLOWED_PHOTO_TYPES or not photo.name.lower().endswith(self.ALLOWED_PHOTO_EXTENSIONS):
+                raise forms.ValidationError("Only JPG or PNG images are allowed (no GIF or video files).")
         return photo
 
     def save(self, commit=True):
@@ -173,3 +166,10 @@ class ChangePasswordForm(forms.Form):
                 self.add_error('new_password1', 'New password cannot be the same as the current password.')
             password_validation.validate_password(password1, self.user)
         return cleaned_data
+
+class OTPForm(forms.Form):
+    otp = forms.RegexField(
+        regex=r'^[0-9]{6}$', label="Verification code",
+        error_messages={'invalid': 'Enter the 6-digit code.'},
+        widget=forms.TextInput(attrs={'inputmode': 'numeric', 'autocomplete': 'one-time-code', 'maxlength': '6'}),
+    )

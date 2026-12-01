@@ -51,9 +51,12 @@ class AdminStudentUpdate(AdminRequiredMixin, UpdateView):
 @login_required
 def dashboard_student(request):
     student = Student.objects.get(user=request.user)
-    exams = Exam.objects.filter(class_room=student.class_room)
-    notices = Notice.objects.order_by('-created_at')[:5]
     today = now().date()
+    exams = Exam.objects.filter(
+        class_room=student.class_room,
+        exam_date__gte=today,
+    ).order_by('exam_date')
+    notices = Notice.objects.order_by('-created_at')[:5]
     today_record = Attendance.objects.filter(student=student, date=today).first()
     history = Attendance.objects.filter(student=student).order_by('-date')[:10]
     all_att = Attendance.objects.filter(student=student)

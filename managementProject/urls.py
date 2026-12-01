@@ -27,7 +27,6 @@ def health(request):  # Simple fast health check (HEAD/GET)
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('auth/', include('social_django.urls', namespace='social')),
 
     path('', home, name='home'),
     path('accounts/', include('accountsApp.urls')),

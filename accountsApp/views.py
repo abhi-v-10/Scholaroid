@@ -1,8 +1,15 @@
+import logging
+
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
+from django.db import transaction
+from django.db.models import F
+from . import otp
 from .forms import *
+from .models import PendingRegistration
 from django.contrib import messages
 from .forms import ChangePasswordForm
 from django.http import HttpResponse, JsonResponse
@@ -16,6 +23,9 @@ from parentsApp.models import Parent  # added for parent count
 from accountsApp.models import Notice  # added for notifications
 from django.urls import reverse
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
+User = get_user_model()
 
 def home(request):
     return render(request, 'home.html')
@@ -54,51 +64,116 @@ def register_teacher(request):
         form = TeacherRegistrationForm()
     return render(request, 'accountsApp/register.html', {'form': form})
 
-def register_student(request):
+PENDING_SESSION_KEY = 'pending_registration_id'
+
+
+def _register_with_otp(request, form_class, role):
+    """Validate the signup, email a code, and hold the data until the code is confirmed."""
+    ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest'
     if request.method == 'POST':
-        form = StudentRegistrationForm(request.POST)
+        form = form_class(request.POST)
         if form.is_valid():
-            user = form.save()
-            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
-            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-                return JsonResponse({'success': True, 'redirect_url': reverse('home')})
-            return redirect('home')
-        else:
-            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-                errors = {f: list(v) for f, v in form.errors.items()}
-                return JsonResponse({'success': False, 'field_errors': errors}, status=400)
+            PendingRegistration.objects.filter(created_at__lt=timezone.now() - otp.PENDING_LIFETIME).delete()
+            data = form.cleaned_data
+            email = data['email']
+            # one live code per address, so repeated signups cannot flood an inbox
+            previous = PendingRegistration.objects.filter(email__iexact=email).order_by('-sent_at').first()
+            wait = otp.resend_wait_seconds(previous) if previous else 0
+            if wait:
+                error = f"A code was just sent. Try again in {wait} seconds."
+            else:
+                pending = PendingRegistration(
+                    username=data['username'],
+                    email=email,
+                    role=role,
+                    password=make_password(data['password1']),
+                    parent_email=(data.get('parent_email') or '').lower(),
+                )
+                try:
+                    otp.send_otp(pending)
+                except Exception:
+                    logger.exception("Could not send signup OTP")
+                    error = "We could not send the verification email. Please try again later."
+                else:
+                    request.session[PENDING_SESSION_KEY] = pending.pk
+                    if ajax:
+                        return JsonResponse({'success': True, 'redirect_url': reverse('verify_otp')})
+                    return redirect('verify_otp')
+            form.add_error('email', error)
+        if ajax:
+            errors = {f: list(v) for f, v in form.errors.items()}
+            return JsonResponse({'success': False, 'field_errors': errors}, status=400)
     else:
-        form = StudentRegistrationForm()
-    return render(request, 'accountsApp/register.html', {'form': form})
+        form = form_class()
+    return render(request, 'accountsApp/register.html', {'form': form, 'needs_otp': True})
+
+
+def register_student(request):
+    return _register_with_otp(request, StudentRegistrationForm, 'student')
+
 
 def register_parent(request):
-    if request.method == 'POST':
-        form = ParentRegistrationForm(request.POST)
-        if form.is_valid():
-            user = form.save()
-            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
-            # auto-link any students that pre-specified this parent's email
-            try:
-                parent_profile = Parent.objects.get(user=user)
-                from studentsApp.models import Student
-                matches = Student.objects.filter(parent__isnull=True, parent_email__iexact=user.email)
-                for stu in matches:
-                    stu.parent = parent_profile
-                    stu.save(update_fields=['parent'])
-                if matches.exists():
-                    messages.success(request, f"Linked {matches.count()} student(s) to your parent account.")
-            except Parent.DoesNotExist:
-                pass
-            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-                return JsonResponse({'success': True, 'redirect_url': reverse('home')})
-            return redirect('home')
+    return _register_with_otp(request, ParentRegistrationForm, 'parent')
+
+
+def _create_verified_user(pending):
+    # the post_save signal creates the role profile and links students to a new parent
+    user = User.objects.create(
+        username=pending.username, email=pending.email, role=pending.role, password=pending.password,
+    )
+    if pending.role == 'student' and pending.parent_email:
+        Student.objects.filter(user=user).update(parent_email=pending.parent_email)
+    return user
+
+
+def verify_otp(request):
+    pending = PendingRegistration.objects.filter(pk=request.session.get(PENDING_SESSION_KEY)).first()
+    if pending is None:
+        messages.error(request, "Your signup session expired. Please register again.")
+        return redirect('home')
+
+    form = OTPForm()
+    if request.method == 'POST' and 'resend' in request.POST:
+        wait = otp.resend_wait_seconds(pending)
+        if pending.sent_count >= otp.MAX_SENDS:
+            messages.error(request, "Resend limit reached. Please register again later.")
+        elif wait:
+            messages.error(request, f"Please wait {wait} seconds before requesting a new code.")
         else:
-            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-                errors = {f: list(v) for f, v in form.errors.items()}
-                return JsonResponse({'success': False, 'field_errors': errors}, status=400)
-    else:
-        form = ParentRegistrationForm()
-    return render(request, 'accountsApp/register.html', {'form': form})
+            try:
+                otp.send_otp(pending)
+                messages.success(request, "A new code has been sent.")
+            except Exception:
+                logger.exception("Could not resend signup OTP")
+                messages.error(request, "We could not send the email. Please try again later.")
+        return redirect('verify_otp')
+
+    if request.method == 'POST':
+        form = OTPForm(request.POST)
+        if form.is_valid():
+            # count the attempt in the database so parallel requests cannot exceed the limit
+            allowed = PendingRegistration.objects.filter(
+                pk=pending.pk, attempts__lt=otp.MAX_ATTEMPTS
+            ).update(attempts=F('attempts') + 1)
+            if not allowed:
+                form.add_error('otp', "Too many wrong attempts. Request a new code.")
+            elif otp.is_expired(pending):
+                form.add_error('otp', "This code has expired. Request a new code.")
+            elif not otp.code_matches(pending, form.cleaned_data['otp']):
+                form.add_error('otp', "Incorrect code.")
+            elif User.objects.filter(username__iexact=pending.username).exists():
+                pending.delete()
+                messages.error(request, "That username was just taken. Please register again.")
+                return redirect(f'register_{pending.role}')
+            else:
+                with transaction.atomic():
+                    user = _create_verified_user(pending)
+                    pending.delete()
+                del request.session[PENDING_SESSION_KEY]
+                login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+                return redirect('home')
+
+    return render(request, 'accountsApp/verify_otp.html', {'form': form, 'email': pending.email})
 
 def login_user(request):
     # Handle normal and AJAX login requests. For AJAX we return JSON so the client
@@ -148,8 +223,6 @@ def dashboard_admin(request):
     }
     return render(request, "accountsApp/dashboard.html", context)
 
-User = get_user_model()
-
 @login_required
 def profile_view(request):
     if request.method == 'POST':
@@ -170,7 +243,51 @@ def profile_view(request):
     else:
         form = ProfileForm(instance=request.user)
 
-    return render(request, 'accountsApp/profile.html', {'form': form})
+    context = {'form': form}
+    context.update(_profile_overview_context(request.user))
+
+    return render(request, 'accountsApp/profile.html', context)
+
+
+def _profile_overview_context(user):
+    """Builds the read-only data shown on the profile page's Overview tab."""
+    overview = {}
+
+    if user.role == 'student':
+        try:
+            student = Student.objects.select_related('class_room', 'parent__user').get(user=user)
+            overview['student'] = student
+            overview['attendance_present'] = Attendance.objects.filter(student=student, status='present').count()
+            overview['attendance_absent'] = Attendance.objects.filter(student=student, status='absent').count()
+            overview['attendance_late'] = Attendance.objects.filter(student=student, status='late').count()
+        except Student.DoesNotExist:
+            pass
+
+    elif user.role == 'teacher':
+        try:
+            teacher = Teacher.objects.prefetch_related('subject', 'assigned_class').get(user=user)
+            overview['teacher'] = teacher
+        except Teacher.DoesNotExist:
+            pass
+
+    elif user.role == 'parent':
+        try:
+            parent = Parent.objects.get(user=user)
+            overview['parent'] = parent
+            overview['children'] = Student.objects.select_related('class_room').filter(parent=parent)
+        except Parent.DoesNotExist:
+            pass
+
+    elif user.role == 'admin':
+        overview['managed_counts'] = {
+            'students': Student.objects.count(),
+            'teachers': Teacher.objects.count(),
+            'parents': Parent.objects.count(),
+            'classes': ClassRoom.objects.count(),
+            'notices': Notice.objects.filter(created_by=user).count(),
+        }
+
+    return overview
 
 
 @login_required

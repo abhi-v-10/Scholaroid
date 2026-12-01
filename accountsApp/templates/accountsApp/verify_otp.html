@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scholaroid - Verify Email</title>
+  {% load static %}
+  <link rel="stylesheet" href="{% static 'css/accounts-register.css' %}">
+</head>
+<body class="register-page">
+  <div class="register-container">
+    <div class="register-card">
+      <div class="register-header">
+        <h2>Verify your email</h2>
+        <p>Enter the 6-digit code sent to {{ email }}</p>
+      </div>
+      {% for message in messages %}
+        <div class="otp-notice" role="status">{{ message }}</div>
+      {% endfor %}
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <div class="form-group">
+          <div class="input-wrapper">
+            {{ form.otp }}
+            <label for="{{ form.otp.id_for_label }}">{{ form.otp.label }}</label>
+          </div>
+          {% for error in form.otp.errors %}<span class="field-error-inline show">{{ error }}</span>{% endfor %}
+        </div>
+        <button type="submit" class="btn"><span class="btn-text">Verify</span></button>
+      </form>
+      <form method="post" class="login-link">
+        {% csrf_token %}
+        <button type="submit" name="resend" value="1" class="link-btn">Resend code</button>
+      </form>
+      <div class="login-link">
+        <p>Wrong email? <a href="{% url 'home' %}">Start again</a></p>
+      </div>
+    </div>
+  </div>
+  <script>
+    const input = document.getElementById('{{ form.otp.id_for_label }}');
+    const sync = () => input.classList.toggle('filled', input.value !== '');
+    input.addEventListener('input', sync);
+    sync();
+  </script>
+</body>
+</html>
