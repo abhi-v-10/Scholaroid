@@ -20,8 +20,17 @@ ALLOWED_HOSTS = [h.strip() for h in config(
     "ALLOWED_HOSTS", default="127.0.0.1,localhost"
 ).split(",") if h.strip()]
 RENDER_EXTERNAL_HOSTNAME = os.getenv("RENDER_EXTERNAL_HOSTNAME")
-if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+# Trust only this project's domains, not every *.vercel.app deployment.
+DEPLOYMENT_HOSTS = [
+    RENDER_EXTERNAL_HOSTNAME,
+    "scholaroid-drab.vercel.app",
+    os.getenv("VERCEL_PROJECT_PRODUCTION_URL"),
+    os.getenv("VERCEL_URL"),
+    os.getenv("VERCEL_BRANCH_URL"),
+]
+for hostname in DEPLOYMENT_HOSTS:
+    if hostname and hostname not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(hostname)
 AUTH_USER_MODEL = "accountsApp.User"
 
 INSTALLED_APPS = [
@@ -188,7 +197,8 @@ USE_X_FORWARDED_HOST = True
 CSRF_TRUSTED_ORIGINS = [o.strip() for o in config(
     "CSRF_TRUSTED_ORIGINS", default=""
 ).split(",") if o.strip()]
-if RENDER_EXTERNAL_HOSTNAME:
-    render_origin = f"https://{RENDER_EXTERNAL_HOSTNAME}"
-    if render_origin not in CSRF_TRUSTED_ORIGINS:
-        CSRF_TRUSTED_ORIGINS.append(render_origin)
+for hostname in DEPLOYMENT_HOSTS:
+    if hostname:
+        origin = f"https://{hostname}"
+        if origin not in CSRF_TRUSTED_ORIGINS:
+            CSRF_TRUSTED_ORIGINS.append(origin)
