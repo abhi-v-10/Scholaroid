@@ -49,10 +49,18 @@ class DeploymentHostTests(SimpleTestCase):
         for name in ("ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS"):
             self.assertEqual(len(configuration[name]), len(set(configuration[name])))
 
-    def test_unrelated_hosts_are_rejected(self):
+    def test_all_vercel_deployments_work_without_platform_variables(self):
+        configuration = self.load_settings(ALLOWED_HOSTS="localhost")
+        for hostname in ("scholaroid-lms.vercel.app", "another-project.vercel.app",
+                         "school-git-feature-team.vercel.app"):
+            with self.subTest(hostname=hostname):
+                self.assert_host_allowed(configuration, hostname)
+        self.assertNotIn("https://*.vercel.app", configuration["CSRF_TRUSTED_ORIGINS"])
+
+    def test_non_vercel_hosts_are_rejected(self):
         configuration = self.load_settings()
         with override_settings(ALLOWED_HOSTS=configuration["ALLOWED_HOSTS"]):
-            for hostname in ("attacker.example", "another-project.vercel.app",
+            for hostname in ("attacker.example", "fakevercel.app",
                              "scholaroid-drab.vercel.app.attacker.example"):
                 with self.subTest(hostname=hostname), self.assertRaises(DisallowedHost):
                     RequestFactory().get("/", HTTP_HOST=hostname).get_host()

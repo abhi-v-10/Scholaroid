@@ -20,7 +20,11 @@ ALLOWED_HOSTS = [h.strip() for h in config(
     "ALLOWED_HOSTS", default="127.0.0.1,localhost"
 ).split(",") if h.strip()]
 RENDER_EXTERNAL_HOSTNAME = os.getenv("RENDER_EXTERNAL_HOSTNAME")
-# Trust only this project's domains, not every *.vercel.app deployment.
+# A leading dot allows the Vercel domain and all deployment subdomains.
+if ".vercel.app" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(".vercel.app")
+
+# Keep cross-origin CSRF trust limited to explicitly configured deployment hosts.
 DEPLOYMENT_HOSTS = [
     RENDER_EXTERNAL_HOSTNAME,
     "scholaroid-drab.vercel.app",
